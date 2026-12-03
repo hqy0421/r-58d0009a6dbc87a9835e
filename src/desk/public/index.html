@@ -29,7 +29,9 @@
           <label>本地日期 <input name="date" type="date" required></label>
           <label>本地时刻 <input name="time" type="time" required></label>
           <label>时长（分钟） <input name="minutes" type="number" min="1" max="360" value="20" required></label>
-          <label>替换联播 <select name="replaces" id="replaces"></select></label>
+          <label>替换联播 <select name="replaces" id="replaces"></select>
+            <small class="hint">本区节目的本地时间窗即「替播窗」：窗落在所选联播内部时，联播在窗前、窗后各保留原时间，切成左肩与右肩两个片段，分别对账；替播窗越出所替联播会提示越界并阻止签发。</small>
+          </label>
           <button>保存并预览</button>
         </form>
       </details>

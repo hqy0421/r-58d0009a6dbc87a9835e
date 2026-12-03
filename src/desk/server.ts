@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { randomUUID } from 'node:crypto';
 import { record } from '../airlog/receipts.ts';
 import { replay, scheduleMakeup, simulate } from '../replay/session.ts';
 import { activateNotice, compile, publish } from '../rundown/compile.ts';
@@ -47,6 +48,16 @@ function number(value: unknown) {
   return value;
 }
 
+function optionalString(value: unknown) {
+  return typeof value === 'string' && value.trim() ? value : undefined;
+}
+
+/** 替播窗所切入的联播编号： canonical 字段为 replaces，兼容 cut/program 等叫法 */
+function cutTarget(body: Record<string, unknown>) {
+  return optionalString(body.replaces) ?? optionalString(body.cut) ?? optionalString(body.cutOf) ??
+    optionalString(body.program) ?? optionalString(body.target) ?? optionalString(body.carve);
+}
+
 export function createDesk({ file, now = () => new Date().toISOString() }: { file?: string; now?: () => string } = {}) {
   const store = createStore(file, now);
   return createServer(async (req, res) => {
@@ -73,7 +84,7 @@ export function createDesk({ file, now = () => new Date().toISOString() }: { fil
             query.get('region') ?? station.regions[0].id, through));
         }
       }
-      if (req.method === 'POST' && ['/api/slot', '/api/notice', '/api/publish', '/api/receipt', '/api/simulate', '/api/makeup'].includes(path)) {
+      if (req.method === 'POST' && ['/api/slot', '/api/cut', '/api/notice', '/api/publish', '/api/receipt', '/api/simulate', '/api/makeup'].includes(path)) {
         const body = await readBody(req);
         const result = store.update(({ draft, versions, entries }, time) => {
           switch (path) {
@@ -83,8 +94,16 @@ export function createDesk({ file, now = () => new Date().toISOString() }: { fil
               requireFact(!original?.makeupOf, '已生成的补播档不能在节目编辑器覆盖');
               upsertSlot(station, draft, { id, title: string(body.title), region: string(body.region),
                 date: string(body.date), time: string(body.time), minutes: number(body.minutes),
-                replaces: body.replaces ? string(body.replaces) : undefined });
+                replaces: cutTarget(body) });
               return compile(station, draft);
+            }
+            case '/api/cut': {
+              const target = cutTarget(body);
+              requireFact(target, '请选择替播窗要切入的联播节目');
+              const id = optionalString(body.id) ?? 'cut-' + randomUUID();
+              upsertSlot(station, draft, { id, title: string(body.title), region: string(body.region),
+                date: string(body.date), time: string(body.time), minutes: number(body.minutes), replaces: target });
+              return body.publish === true ? publish(station, draft, versions, time) : compile(station, draft);
             }
             case '/api/notice': {
               const id = string(body.id);

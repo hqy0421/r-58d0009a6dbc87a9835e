@@ -48,6 +48,23 @@ function windowLabel(item) {
   return time(item.start) + ' 至 ' + time(item.end);
 }
 
+function segmentRole(segment) {
+  if (segment.kind === 'announcement') return '公告';
+  if (segment.kind === 'makeup') return '补播';
+  if (segment.shoulder === 'left') return '联播左肩';
+  if (segment.shoulder === 'right') return '联播右肩';
+  if (segment.replaces) return '区域替播';
+  return '节目';
+}
+
+// 两个肩段显示同一个联播名，只能靠角色与时间窗区分；内部值始终是各自的切片 id。
+function segmentLabel(segment) {
+  const role = segmentRole(segment);
+  return segment.kind === 'show' && (segment.shoulder || segment.replaces)
+    ? segment.title + '（' + role + '）'
+    : segment.title;
+}
+
 function list(values) {
   const ul = node('ul');
   ul.append(...values.map(value => node('li', value)));
@@ -76,9 +93,11 @@ function renderDraft() {
   const lane = desk.lanes.find(candidate => candidate.region === region.value);
   const conflicts = element('conflicts');
   conflicts.replaceChildren();
-  if (desk.conflicts.length) conflicts.append(list(desk.conflicts.map(({ region, left, right }) =>
-    desk.station.regions.find(item => item.id === region).label + '：' + left + ' 与 ' + right + ' 重叠')));
-  element('publish').disabled = desk.conflicts.length !== 0 || busy;
+  const warnings = desk.conflicts.map(({ region: regionId, left, right }) =>
+    desk.station.regions.find(item => item.id === regionId).label + '：' + left + ' 与 ' + right + ' 重叠');
+  for (const issue of desk.bounds ?? []) warnings.push(issue.message);
+  if (warnings.length) conflicts.append(list(warnings));
+  element('publish').disabled = warnings.length !== 0 || busy;
   const timeline = element('timeline');
   timeline.replaceChildren();
   if (lane.segments.length) {
@@ -86,17 +105,18 @@ function renderDraft() {
     const start = lane.segments[0].start;
     const span = Math.max(...lane.segments.map(segment => segment.end)) - start;
     for (const segment of lane.segments) {
-      const part = node('div', segment.title, 'segment ' + segment.kind);
-      part.title = segment.title + ' · ' + windowLabel(segment);
+      const className = 'segment ' + segment.kind +
+        (segment.shoulder ? ' shoulder' : segment.replaces ? ' cut' : '');
+      const part = node('div', segment.title, className);
+      part.title = segmentLabel(segment) + ' · ' + windowLabel(segment);
       part.style.left = (100 * (segment.start - start) / span) + '%';
       part.style.width = (100 * (segment.end - segment.start) / span) + '%';
       track.append(part);
     }
     timeline.append(track);
   }
-  const kinds = { show: '节目', announcement: '公告', makeup: '补播' };
-  element('draft-table').replaceChildren(table(['节目', '类型', '区域本地时段'], lane.segments.map(segment =>
-    [segment.title, kinds[segment.kind], windowLabel(segment)])));
+  element('draft-table').replaceChildren(table(['节目', '切片角色', '区域本地时段'], lane.segments.map(segment =>
+    [segment.title, segmentRole(segment), windowLabel(segment)])));
 }
 
 let replayRequest = 0;
@@ -113,7 +133,7 @@ async function renderReplay() {
     ' · 截至凭证 #' + playback.through;
   const names = { covered: '完整', partial: '部分', missing: '缺播' };
   const rows = playback.rows.map(row => [
-    row.segment.title, windowLabel(row.segment), node('span', names[row.status], row.status),
+    segmentLabel(row.segment), windowLabel(row.segment), node('span', names[row.status], row.status),
     list(row.missing.map(windowLabel)), list(row.outside.map(windowLabel)),
     list(row.receipts.map(entry => '#' + entry.sequence + ' ' + entry.id + ' · ' + entry.source + ' · ' + windowLabel(entry)))
   ]);
@@ -126,12 +146,12 @@ async function renderReplay() {
   unmatched.replaceChildren();
   if (playback.unmatched.length) unmatched.append(node('p', '无计划切片的凭证'), list(playback.unmatched.map(entry =>
     '#' + entry.sequence + ' ' + entry.id + ' · ' + entry.source + ' · ' + windowLabel(entry))));
-  const segments = playback.rows.map(row => [row.segment.id, row.segment.title + ' · ' + windowLabel(row.segment)]);
+  const segments = playback.rows.map(row => [row.segment.id, segmentLabel(row.segment) + ' · ' + windowLabel(row.segment)]);
   options(element('simulate').elements.segment, segments);
   options(element('receipt').elements.segment, [['', '计划外实播']].concat(segments));
   options(element('makeup').elements.segment, playback.rows
     .filter(row => row.segment.kind === 'show' && row.missing.length)
-    .map(row => [row.segment.id, row.segment.title + ' · ' + windowLabel(row.segment)]));
+    .map(row => [row.segment.id, segmentLabel(row.segment) + ' · ' + windowLabel(row.segment)]));
   replayContext = current;
 }
 
@@ -180,7 +200,7 @@ async function mutate(path, body, message, openNew = false) {
   } finally {
     busy = false;
     controls.forEach(control => { control.disabled = false; });
-    if (desk) element('publish').disabled = desk.conflicts.length !== 0;
+    if (desk) element('publish').disabled = desk.conflicts.length !== 0 || (desk.bounds?.length ?? 0) !== 0;
   }
 }
 

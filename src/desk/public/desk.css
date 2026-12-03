@@ -20,6 +20,8 @@ h2 { font-size: 1.22rem; }
 .segment { position: absolute; inset-block: 5px; background: #315e62; border: 1px solid var(--signal); border-radius: 4px; padding: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .segment.announcement { background: #644422; border-color: var(--notice); }
 .segment.makeup { background: #43395c; border-color: #d5bfff; }
+.segment.cut { background: #1d5c4b; border-color: var(--signal); box-shadow: 0 0 0 1px var(--signal) inset; }
+.segment.shoulder { background: #2b4b55; border-color: #8fc7d6; border-style: dashed; }
 .table-scroll { overflow: auto; margin-block: 10px; }
 table { border-collapse: collapse; width: 100%; font-size: .9rem; }
 th, td { border-bottom: 1px solid var(--border); padding: 8px; text-align: left; vertical-align: top; }
@@ -29,6 +31,7 @@ details { border-top: 1px solid var(--border); padding-block: 12px; }
 summary { cursor: pointer; color: var(--signal); }
 form { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 12px; align-items: end; }
 label { display: grid; gap: 4px; font-size: .88rem; color: var(--muted); }
+label small.hint { color: var(--muted); font-size: .76rem; line-height: 1.45; }
 label.check { display: flex; align-items: center; min-height: 38px; }
 button, input, select { font: inherit; border: 1px solid var(--border); border-radius: 5px; min-height: 38px; padding: 5px 8px; }
 input, select { background: var(--input); color: var(--text); max-width: 100%; }
